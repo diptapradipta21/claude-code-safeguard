@@ -44,7 +44,16 @@ python3 safeguard.py --staged
 
 # Pipe terminal output before passing to Claude
 cat production.env | python3 safeguard.py --stdin
+
+# Print version
+python3 safeguard.py --version
 ```
+
+`--check` is strictly read-only: it exits 1 when secrets are present and exits 2 if
+combined with `--redact`, so a CI job can never rewrite a working tree by accident.
+
+Private key blocks (RSA/EC/OPENSSH/PGP) are redacted as a whole block including the
+base64 body, not just the `-----BEGIN ...-----` header.
 
 ---
 

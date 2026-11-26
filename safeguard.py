@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+__version__ = "0.4.0"
+
 # High-entropy & known API key regex patterns (specific patterns first, generic fallback last)
 SECRET_PATTERNS: List[Tuple[str, str]] = [
     (r"\bghp_[a-zA-Z0-9]{36}\b", "GitHub Personal Access Token (Classic)"),
@@ -42,7 +44,8 @@ SECRET_PATTERNS: List[Tuple[str, str]] = [
     (r"\bpypi-AgEIcHlwaS5vcmcCJ[A-Za-z0-9_\-]{50,}\b", "PyPI Upload Token"),
     (r"\bPMAK-[a-f0-9]{24}-[a-f0-9]{34}\b", "Postman API Key"),
     (r"\bAIza[0-9A-Za-z-_]{35}\b", "Google API Key"),
-    (r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----", "Private Cryptographic Key"),
+    (r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----", "Private Cryptographic Key"),
+    (r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----", "Private Cryptographic Key"),
     (r"(?i)Bearer\s+([a-zA-Z0-9_\-\.]{25,})", "Bearer Authentication Token"),
     (r"(?i)(api[_-]?key|secret|token|password|passwd|auth)[\s:=]+['\"]?([a-zA-Z0-9_\-\.]{16,})['\"]?", "Generic Secret/API Key"),
 ]
@@ -138,7 +141,15 @@ def main() -> None:
     parser.add_argument("--allow", "--allowlist", default="", help="Comma-separated tokens/substrings to exempt from detection")
     parser.add_argument("--staged", action="store_true", help="Audit git staged files before commit (pre-commit guard)")
 
+    parser.add_argument("--version", action="version", version=f"claude-code-safeguard {__version__}")
+
     args = parser.parse_args()
+
+    if args.check and args.redact:
+        print("[x] --check is read-only and cannot be combined with --redact.", file=sys.stderr)
+        sys.exit(2)
+    if args.check:
+        args.redact = False
 
     allow_set = set(t.strip() for t in args.allow.split(",") if t.strip())
 

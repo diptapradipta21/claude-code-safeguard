@@ -113,5 +113,45 @@ class TestClaudeCodeSafeguard(unittest.TestCase):
         res = get_staged_files()
         self.assertIsInstance(res, list)
 
+class TestPrivateKeyAndCliModes(unittest.TestCase):
+    PEM = ("-----BEGIN RSA PRIVATE KEY-----" + chr(10)
+           + "MIIEowIBAAKCAQEAsecretbody1234567890abcdef" + chr(10)
+           + "-----END RSA PRIVATE KEY-----")
+
+    def test_full_pem_block_is_redacted(self):
+        findings, redacted = scan_text(self.PEM, redact=True)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0][0], "Private Cryptographic Key")
+        self.assertNotIn("MIIEowIBAAKCAQEAsecretbody", redacted)
+        self.assertIn("[REDACTED_PRIVATE_CRYPTOGRAPHIC_KEY]", redacted)
+
+    def test_truncated_pem_header_still_flagged(self):
+        findings, _ = scan_text("-----BEGIN OPENSSH PRIVATE KEY-----", redact=True)
+        self.assertEqual(len(findings), 1)
+
+    def _run(self, *args):
+        import subprocess
+        script = str(Path(__file__).resolve().parent.parent / "safeguard.py")
+        return subprocess.run([sys.executable, script, *args], capture_output=True, text=True)
+
+    def test_check_mode_is_read_only(self):
+        target = Path(tempfile.mkdtemp()) / "leak.env"
+        target.write_text("OPENAI_KEY=sk-" + "a" * 48 + chr(10), encoding="utf-8")
+        before = target.read_text()
+        proc = self._run("--check", str(target))
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(target.read_text(), before)
+
+    def test_redact_rejected_with_check(self):
+        proc = self._run("--check", "--redact", ".")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("--check is read-only", proc.stderr)
+
+    def test_version_flag(self):
+        proc = self._run("--version")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("claude-code-safeguard", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
