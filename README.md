@@ -55,6 +55,11 @@ combined with `--redact`, so a CI job can never rewrite a working tree by accide
 Private key blocks (RSA/EC/OPENSSH/PGP) are redacted as a whole block including the
 base64 body, not just the `-----BEGIN ...-----` header.
 
+`--allow` exempts exact values and substrings, so `--allow sk-test-` silences fixtures
+without disabling the rule. Binary and non-UTF8 files are skipped untouched, so
+`--redact` can never corrupt images or compiled artifacts, and files above
+`--max-file-size` KB (default 2048) are skipped with a `files_skipped` count in JSON.
+
 ---
 
 ## 📄 License

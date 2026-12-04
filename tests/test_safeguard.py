@@ -153,5 +153,47 @@ class TestPrivateKeyAndCliModes(unittest.TestCase):
         self.assertIn("claude-code-safeguard", proc.stdout)
 
 
+class TestBinaryAndLimits(unittest.TestCase):
+    def setUp(self):
+        self.test_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def _run(self, *args):
+        import subprocess
+        script = str(Path(__file__).resolve().parent.parent / "safeguard.py")
+        return subprocess.run([sys.executable, script, *args], capture_output=True, text=True)
+
+    def test_redact_never_rewrites_binary_files(self):
+        target = Path(self.test_dir) / "logo.png"
+        payload = b"\x89PNG\r\n\x1a\n\x00\x00" + b"sk-" + b"a" * 48 + b"\x00"
+        target.write_bytes(payload)
+        clean, findings = scan_file(str(target), redact=True, quiet=True)
+        self.assertTrue(clean)
+        self.assertEqual(findings, [])
+        self.assertEqual(target.read_bytes(), payload)
+
+    def test_allowlist_matches_substrings(self):
+        fake_key = "sk-" + "b" * 48
+        findings, _ = scan_text("key=" + fake_key, allowlist={"sk-bbb"})
+        self.assertEqual(findings, [])
+
+    def test_invalid_max_file_size_exits_2(self):
+        proc = self._run("--max-file-size", "0", self.test_dir)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("positive", proc.stderr)
+
+    def test_oversized_file_is_skipped_transparently(self):
+        target = Path(self.test_dir) / "big.env"
+        target.write_text("KEY=sk-" + "c" * 48 + "\n" + "x" * 4000, encoding="utf-8")
+        proc = self._run("--json", "--max-file-size", "1", self.test_dir)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        import json
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["files_scanned"], 0)
+        self.assertEqual(report["files_skipped"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
